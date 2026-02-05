@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metal Trace Delay Calculator</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            padding: 30px;
+        }
+        
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .section {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 12px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .section h2 {
+            color: #667eea;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+            font-size: 0.95em;
+        }
+        
+        select, input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: all 0.3s;
+            background: white;
+        }
+        
+        select:focus, input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .unit {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 4px;
+        }
+        
+        .results {
+            grid-column: 1 / -1;
+        }
+        
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .result-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid #667eea;
+            text-align: center;
+            transition: transform 0.3s;
+        }
+        
+        .result-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.2);
+        }
+        
+        .result-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        
+        .result-value {
+            color: #667eea;
+            font-size: 1.8em;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+        
+        .result-unit {
+            color: #999;
+            font-size: 0.85em;
+        }
+        
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            color: #1565c0;
+        }
+        
+        .layer-specs {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-size: 0.85em;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .layer-specs div {
+            margin: 5px 0;
+            color: #555;
+        }
+        
+        .layer-specs strong {
+            color: #333;
+        }
+        
+        .formula-section {
+            background: #fff8e1;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        
+        .formula-section h3 {
+            color: #f57c00;
+            margin-bottom: 10px;
+            font-size: 1em;
+        }
+        
+        .formula {
+            font-family: 'Courier New', monospace;
+            background: white;
+            padding: 8px;
+            border-radius: 4px;
+            margin: 5px 0;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        // PDK Database with real-world parameters
+        const PDK_DATABASE = {
+            'skywater130': {
+                name: 'SkyWater 130nm (Real PDK Data)',
+                layers: {
+                    'metal1': {
+                        name: 'Metal 1 (MET1)',
+                        thickness: 0.36,  // μm (from height data: 1.7361-1.3761)
+                        minWidth: 0.14,   // μm (from DRC rules)
+                        resistivity: 0.125,  // Ohm/square (from resist data)
+                        coupling_cap: 0.044,  // fF/μm (defaultsidewall 44 aF/μm)
+                        area_cap: 0.02578,    // fF/μm² (defaultareacap 25.78 aF/μm²)
+                        perimeter_cap: 0.04057  // fF/μm (defaultperimeter 40.57 aF/μm)
+                    },
+                    'metal2': {
+                        name: 'Metal 2 (MET2)',
+                        thickness: 0.36,  // μm (from height data: 2.3661-2.0061)
+                        minWidth: 0.14,
+                        resistivity: 0.125,  // Ohm/square
+                        coupling_cap: 0.050,  // fF/μm (defaultsidewall 50 aF/μm)
+                        area_cap: 0.0175,     // fF/μm² (defaultareacap 17.5 aF/μm²)
+                        perimeter_cap: 0.03776
+                    },
+                    'metal3': {
+                        name: 'Metal 3 (MET3)',
+                        thickness: 0.845, // μm (from height data: 3.6311-2.7861)
+                        minWidth: 0.30,
+                        resistivity: 0.047,  // Ohm/square
+                        coupling_cap: 0.074,  // fF/μm (defaultsidewall 74 aF/μm)
+                        area_cap: 0.01237,    // fF/μm² (defaultareacap 12.37 aF/μm²)
+                        perimeter_cap: 0.04099
+                    },
+                    'metal4': {
+                        name: 'Metal 4 (MET4)',
+                        thickness: 0.845, // μm (from height data: 4.8661-4.0211)
+                        minWidth: 0.30,
+                        resistivity: 0.047,  // Ohm/square
+                        coupling_cap: 0.094,  // fF/μm (defaultsidewall 94 aF/μm)
+                        area_cap: 0.00842,    // fF/μm² (defaultareacap 8.42 aF/μm²)
+                        perimeter_cap: 0.03668
+                    },
+                    'metal5': {
+                        name: 'Metal 5 (MET5/Top)',
+                        thickness: 1.26,  // μm (from height data: 6.6311-5.3711)
+                        minWidth: 1.5,
+                        resistivity: 0.029,  // Ohm/square
+                        coupling_cap: 0.155,  // fF/μm (defaultsidewall 155 aF/μm)
+                        area_cap: 0.00632,    // fF/μm² (defaultareacap 6.32 aF/μm²)
+                        perimeter_cap: 0.03885
+                    }
+                }
+            },
+            'ihp130': {
+                name: 'IHP SG13G2 130nm BiCMOS (Real PDK Data)',
+                layers: {
+                    'metal1': {
+                        name: 'Metal 1',
+                        thickness: 0.42,  // μm (420nm from cross-section)
+                        minWidth: 0.16,   // μm (from DRC rules)
+                        resistivity: 0.110,  // Ω/square (from resist data: 110 mΩ/□)
+                        coupling_cap: 0.028735,  // fF/μm (defaultsidewall 28.735 aF/μm)
+                        area_cap: 0.035015,      // fF/μm² (defaultareacap 35.015 aF/μm²)
+                        perimeter_cap: 0.039585  // fF/μm (defaultperimeter 39.585 aF/μm)
+                    },
+                    'metal2': {
+                        name: 'Metal 2',
+                        thickness: 0.49,  // μm (490nm from cross-section)
+                        minWidth: 0.20,
+                        resistivity: 0.088,  // Ω/square (88 mΩ/□)
+                        coupling_cap: 0.040981,  // fF/μm (defaultsidewall 40.981 aF/μm)
+                        area_cap: 0.018180,      // fF/μm² (defaultareacap 18.180 aF/μm²)
+                        perimeter_cap: 0.034798  // fF/μm (defaultperimeter 34.798 aF/μm)
+                    },
+                    'metal3': {
+                        name: 'Metal 3',
+                        thickness: 0.49,  // μm (490nm from cross-section)
+                        minWidth: 0.24,
+                        resistivity: 0.088,  // Ω/square (88 mΩ/□)
+                        coupling_cap: 0.037679,  // fF/μm (defaultsidewall 37.679 aF/μm)
+                        area_cap: 0.011994,      // fF/μm² (defaultareacap 11.994 aF/μm²)
+                        perimeter_cap: 0.031352  // fF/μm (defaultperimeter 31.352 aF/μm)
+                    },
+                    'metal4': {
+                        name: 'Metal 4',
+                        thickness: 0.49,  // μm (490nm from cross-section)
+                        minWidth: 0.24,
+                        resistivity: 0.088,  // Ω/square (88 mΩ/□)
+                        coupling_cap: 0.049526,  // fF/μm (defaultsidewall 49.526 aF/μm)
+                        area_cap: 0.008948,      // fF/μm² (defaultareacap 8.948 aF/μm²)
+                        perimeter_cap: 0.029083  // fF/μm (defaultperimeter 29.083 aF/μm)
+                    },
+                    'metal5': {
+                        name: 'Metal 5',
+                        thickness: 0.49,  // μm (490nm from cross-section)
+                        minWidth: 0.24,
+                        resistivity: 0.088,  // Ω/square (88 mΩ/□)
+                        coupling_cap: 0.053129,  // fF/μm (defaultsidewall 53.129 aF/μm)
+                        area_cap: 0.007136,      // fF/μm² (defaultareacap 7.136 aF/μm²)
+                        perimeter_cap: 0.027527  // fF/μm (defaultperimeter 27.527 aF/μm)
+                    },
+                    'metal6': {
+                        name: 'Metal 6 (TopMetal1)',
+                        thickness: 2.0,   // μm (2000nm from cross-section)
+                        minWidth: 0.60,
+                        resistivity: 0.018,  // Ω/square (18 mΩ/□)
+                        coupling_cap: 0.162172,  // fF/μm (defaultsidewall 162.172 aF/μm)
+                        area_cap: 0.005649,      // fF/μm² (defaultareacap 5.649 aF/μm²)
+                        perimeter_cap: 0.037383  // fF/μm (defaultperimeter 37.383 aF/μm)
+                    },
+                    'metal7': {
+                        name: 'Metal 7 (TopMetal2)',
+                        thickness: 3.0,   // μm (3000nm from cross-section)
+                        minWidth: 0.90,
+                        resistivity: 0.011,  // Ω/square (11 mΩ/□)
+                        coupling_cap: 0.227323,  // fF/μm (defaultsidewall 227.323 aF/μm)
+                        area_cap: 0.003233,      // fF/μm² (defaultareacap 3.233 aF/μm²)
+                        perimeter_cap: 0.031175  // fF/μm (defaultperimeter 31.175 aF/μm)
+                    }
+                }
+            },
+            'gf180': {
+                name: 'GlobalFoundries 180nm (Real PDK Data)',
+                layers: {
+                    'metal1': {
+                        name: 'Metal 1',
+                        thickness: 0.55,  // μm (from height data: 1.78-1.23)
+                        minWidth: 0.23,   // μm (from DRC rules)
+                        resistivity: 0.090,  // Ω/square (from resist data)
+                        coupling_cap: 0.040512,  // fF/μm (defaultsidewall 40.512 aF/μm)
+                        area_cap: 0.029304,      // fF/μm² (defaultareacap 29.304 aF/μm²)
+                        perimeter_cap: 0.039431  // fF/μm (defaultperimeter 39.431 aF/μm)
+                    },
+                    'metal2': {
+                        name: 'Metal 2',
+                        thickness: 0.55,  // μm (from height data: 2.93-2.38)
+                        minWidth: 0.28,
+                        resistivity: 0.090,  // Ω/square
+                        coupling_cap: 0.046736,  // fF/μm (defaultsidewall 46.736 aF/μm)
+                        area_cap: 0.015016,      // fF/μm² (defaultareacap 15.016 aF/μm²)
+                        perimeter_cap: 0.033298  // fF/μm (defaultperimeter 33.298 aF/μm)
+                    },
+                    'metal3': {
+                        name: 'Metal 3',
+                        thickness: 0.55,  // μm (from height data: 4.08-3.53)
+                        minWidth: 0.28,
+                        resistivity: 0.090,  // Ω/square
+                        coupling_cap: 0.070675,  // fF/μm (defaultsidewall 70.675 aF/μm)
+                        area_cap: 0.010094,      // fF/μm² (defaultareacap 10.094 aF/μm²)
+                        perimeter_cap: 0.030021  // fF/μm (defaultperimeter 30.021 aF/μm)
+                    },
+                    'metal4': {
+                        name: 'Metal 4',
+                        thickness: 0.55,  // μm (from height data: 5.23-4.68)
+                        minWidth: 0.28,
+                        resistivity: 0.090,  // Ω/square
+                        coupling_cap: 0.077388,  // fF/μm (defaultsidewall 77.388 aF/μm)
+                        area_cap: 0.007602,      // fF/μm² (defaultareacap 7.602 aF/μm²)
+                        perimeter_cap: 0.028153  // fF/μm (defaultperimeter 28.153 aF/μm)
+                    },
+                    'metal5': {
+                        name: 'Metal 5 (Top Metal)',
+                        thickness: 1.0025,  // μm (from height data: 6.8325-5.83)
+                        minWidth: 0.44,
+                        resistivity: 0.040,  // Ω/square
+                        coupling_cap: 0.11486,   // fF/μm (defaultsidewall 114.86 aF/μm)
+                        area_cap: 0.005798,      // fF/μm² (defaultareacap 5.798 aF/μm²)
+                        perimeter_cap: 0.030386  // fF/μm (defaultperimeter 30.386 aF/μm)
+                    }
+                }
+            }
+        };
+
+        function MetalTraceCalculator() {
+            const [pdk, setPdk] = useState('skywater130');
+            const [layer, setLayer] = useState('metal1');
+            const [width, setWidth] = useState(0.5);
+            const [length, setLength] = useState(100);
+            const [loadCap, setLoadCap] = useState(10);
+            const [couplingScenario, setCouplingScenario] = useState('worst'); // 'isolated', 'one', 'worst'
+
+            const currentLayer = PDK_DATABASE[pdk].layers[layer];
+
+            const results = useMemo(() => {
+                // Resistance calculation: R = ρ × L / W (Ohm/square × length / width)
+                const resistance = (currentLayer.resistivity * length) / width;
+
+                // Capacitance calculation (using real PDK extraction parameters)
+                // 1. Area capacitance (bottom plate to substrate)
+                const areaCap = currentLayer.area_cap * width * length; // fF
+                
+                // 2. Perimeter/fringing capacitance (around edges)
+                const perimeterCap = currentLayer.perimeter_cap * (2 * length + 2 * width); // fF
+                
+                // 3. Coupling capacitance (lateral, to adjacent traces)
+                // Multiplier based on scenario:
+                // - isolated: 0 (no adjacent traces)
+                // - one: 1 (trace on one side)
+                // - worst: 2 (traces on both sides)
+                const couplingMultiplier = couplingScenario === 'isolated' ? 0 : 
+                                         couplingScenario === 'one' ? 1 : 2;
+                const couplingCap = currentLayer.coupling_cap * length * couplingMultiplier; // fF
+                
+                // Total parasitic capacitance
+                const totalParasiticCap = areaCap + perimeterCap + couplingCap; // fF
+                const totalCap = totalParasiticCap + loadCap; // fF
+
+                // Delay calculations
+                // Simple RC delay (τ = RC)
+                const rcDelay = resistance * totalCap / 1000; // ps (R in Ohms, C in fF -> pF)
+
+                // Elmore delay (more accurate for distributed RC networks)
+                // For a uniform RC line: τ_Elmore = 0.5*R*C_wire + R*C_load
+                const elmoreDelay = 0.5 * resistance * totalParasiticCap / 1000 + 
+                                   resistance * loadCap / 1000; // ps
+
+                // Rise/Fall time (10-90% transition, approximated as 2.2τ)
+                const riseFallTime = 2.2 * rcDelay; // ps
+
+                return {
+                    resistance: resistance.toFixed(2),
+                    areaCap: areaCap.toFixed(3),
+                    perimeterCap: perimeterCap.toFixed(3),
+                    couplingCap: couplingCap.toFixed(3),
+                    couplingMultiplier: couplingMultiplier,
+                    totalParasiticCap: totalParasiticCap.toFixed(3),
+                    totalCap: totalCap.toFixed(3),
+                    rcDelay: rcDelay.toFixed(3),
+                    elmoreDelay: elmoreDelay.toFixed(3),
+                    riseFallTime: riseFallTime.toFixed(3)
+                };
+            }, [pdk, layer, width, length, loadCap, couplingScenario, currentLayer]);
+
+            return (
+                <div className="container">
+                    <div className="header">
+                        <h1>⚡ Metal Trace Delay Calculator</h1>
+                        <p>RC Delay Analysis for Open Source PDKs</p>
+                    </div>
+
+                    <div className="content">
+                        <div className="section">
+                            <h2>📐 Trace Parameters</h2>
+                            
+                            <div className="form-group">
+                                <label>Process PDK</label>
+                                <select value={pdk} onChange={(e) => {
+                                    setPdk(e.target.value);
+                                    setLayer(Object.keys(PDK_DATABASE[e.target.value].layers)[0]);
+                                }}>
+                                    {Object.entries(PDK_DATABASE).map(([key, val]) => (
+                                        <option key={key} value={key}>{val.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Metal Layer</label>
+                                <select value={layer} onChange={(e) => setLayer(e.target.value)}>
+                                    {Object.entries(PDK_DATABASE[pdk].layers).map(([key, val]) => (
+                                        <option key={key} value={key}>{val.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Trace Width</label>
+                                <input 
+                                    type="number" 
+                                    step="0.01"
+                                    min={currentLayer.minWidth}
+                                    value={width} 
+                                    onChange={(e) => setWidth(parseFloat(e.target.value) || 0)}
+                                />
+                                <div className="unit">μm (Min: {currentLayer.minWidth} μm)</div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Trace Length</label>
+                                <input 
+                                    type="number" 
+                                    step="1"
+                                    value={length} 
+                                    onChange={(e) => setLength(parseFloat(e.target.value) || 0)}
+                                />
+                                <div className="unit">μm</div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Load Capacitance</label>
+                                <input 
+                                    type="number" 
+                                    step="0.1"
+                                    value={loadCap} 
+                                    onChange={(e) => setLoadCap(parseFloat(e.target.value) || 0)}
+                                />
+                                <div className="unit">fF (femtofarads)</div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Coupling Scenario</label>
+                                <select value={couplingScenario} onChange={(e) => setCouplingScenario(e.target.value)}>
+                                    <option value="isolated">Isolated (no adjacent traces)</option>
+                                    <option value="one">One adjacent trace</option>
+                                    <option value="worst">Worst case (traces both sides)</option>
+                                </select>
+                                <div className="unit">Affects lateral coupling capacitance</div>
+                            </div>
+
+                            <div className="layer-specs">
+                                <h3 style={{marginBottom: '10px', color: '#667eea'}}>Current Layer Specs</h3>
+                                <div><strong>Thickness:</strong> {currentLayer.thickness} μm</div>
+                                <div><strong>Sheet Resistance:</strong> {currentLayer.resistivity} Ω/□</div>
+                                <div><strong>Area Cap:</strong> {currentLayer.area_cap} fF/μm²</div>
+                                <div><strong>Perimeter Cap:</strong> {currentLayer.perimeter_cap} fF/μm</div>
+                                <div><strong>Coupling Cap:</strong> {currentLayer.coupling_cap} fF/μm</div>
+                            </div>
+
+                            <div className="info-box" style={{marginTop: '15px'}}>
+                                <strong>Coupling Scenarios:</strong><br/>
+                                • <strong>Isolated:</strong> No adjacent traces (C_c × 0)<br/>
+                                • <strong>One adjacent:</strong> Trace on one side (C_c × 1)<br/>
+                                • <strong>Worst case:</strong> Traces both sides (C_c × 2)
+                            </div>
+                        </div>
+
+                        <div className="section">
+                            <h2>📊 Parasitic Analysis</h2>
+                            
+                            <div className="result-card" style={{marginBottom: '15px'}}>
+                                <div className="result-label">Wire Resistance</div>
+                                <div className="result-value">{results.resistance}</div>
+                                <div className="result-unit">Ω</div>
+                            </div>
+
+                            <div className="result-card" style={{marginBottom: '15px'}}>
+                                <div className="result-label">Area Capacitance</div>
+                                <div className="result-value">{results.areaCap}</div>
+                                <div className="result-unit">fF</div>
+                            </div>
+
+                            <div className="result-card" style={{marginBottom: '15px'}}>
+                                <div className="result-label">Perimeter/Fringing Cap</div>
+                                <div className="result-value">{results.perimeterCap}</div>
+                                <div className="result-unit">fF</div>
+                            </div>
+
+                            <div className="result-card" style={{marginBottom: '15px'}}>
+                                <div className="result-label">Coupling Capacitance</div>
+                                <div className="result-value">{results.couplingCap}</div>
+                                <div className="result-unit">fF (×{results.couplingMultiplier})</div>
+                            </div>
+
+                            <div className="result-card">
+                                <div className="result-label">Total Wire Capacitance</div>
+                                <div className="result-value">{results.totalParasiticCap}</div>
+                                <div className="result-unit">fF</div>
+                            </div>
+
+                            <div className="info-box">
+                                <strong>Total Load:</strong> {results.totalCap} fF (wire + load)
+                            </div>
+                        </div>
+
+                        <div className="section results">
+                            <h2>⚡ Delay Results</h2>
+                            
+                            <div className="result-grid">
+                                <div className="result-card">
+                                    <div className="result-label">RC Delay (τ)</div>
+                                    <div className="result-value">{results.rcDelay}</div>
+                                    <div className="result-unit">ps</div>
+                                </div>
+
+                                <div className="result-card">
+                                    <div className="result-label">Elmore Delay</div>
+                                    <div className="result-value">{results.elmoreDelay}</div>
+                                    <div className="result-unit">ps</div>
+                                </div>
+
+                                <div className="result-card">
+                                    <div className="result-label">Rise/Fall Time</div>
+                                    <div className="result-value">{results.riseFallTime}</div>
+                                    <div className="result-unit">ps (10-90%)</div>
+                                </div>
+                            </div>
+
+                            <div className="formula-section">
+                                <h3>📐 Calculation Formulas</h3>
+                                <div className="formula">R = ρ × L / W = {currentLayer.resistivity} × {length} / {width} = {results.resistance} Ω</div>
+                                <div className="formula">C_area = C_a × W × L = {currentLayer.area_cap} × {width} × {length} = {results.areaCap} fF</div>
+                                <div className="formula">C_perim = C_p × 2(W+L) = {currentLayer.perimeter_cap} × {2*(width+length)} = {results.perimeterCap} fF</div>
+                                <div className="formula">C_coupling = C_c × L × {results.couplingMultiplier} = {currentLayer.coupling_cap} × {length} × {results.couplingMultiplier} = {results.couplingCap} fF</div>
+                                <div className="formula">C_total = C_area + C_perim + C_coupling + C_load = {results.totalCap} fF</div>
+                                <div className="formula">τ_RC = R × C_total = {results.resistance} × {results.totalCap}/1000 = {results.rcDelay} ps</div>
+                                <div className="formula">τ_Elmore = 0.5×R×C_wire + R×C_load = {results.elmoreDelay} ps</div>
+                            </div>
+
+                            <div className="info-box">
+                                <strong>💡 Note:</strong> All PDKs (SkyWater 130nm, GlobalFoundries 180nm, and IHP SG13G2 130nm BiCMOS) use actual extraction parameters from their respective Magic VLSI tech files. 
+                                Coupling capacitance represents lateral capacitance to adjacent traces. For a single isolated trace, set scenario to "Isolated". 
+                                For traces with neighbors, choose the appropriate scenario. 
+                                Elmore delay is more accurate for distributed RC networks. 
+                                Rise/fall time is estimated as 2.2τ for first-order RC. 
+                                Actual delays may vary based on driver strength and process variations.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<MetalTraceCalculator />, document.getElementById('root'));
+    </script>
+</body>
+</html>
